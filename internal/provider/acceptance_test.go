@@ -607,12 +607,7 @@ func taskCheckDestroy() resource.TestCheckFunc {
 }
 
 func TestAccTaskResource_askAI(t *testing.T) {
-	const configFmt = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+	configFmt := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
 data "altertable_whoami" "current" {}
 
 resource "altertable_task" "test" {
@@ -684,12 +679,7 @@ data "altertable_task" "test" {
 }
 
 func TestAccTaskResource_sandboxedScriptSecrets(t *testing.T) {
-	const configFmt = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+	configFmt := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
 data "altertable_whoami" "current" {}
 
 resource "altertable_task" "test" {

@@ -24,7 +24,9 @@ provider_installation {
 
 `test` runs the unit tests. `testacc` runs the acceptance tests, which create and
 destroy real resources and therefore need `ALTERTABLE_API_KEY` and a non-production
-`ALTERTABLE_API_URL` (they refuse to run against production).
+`ALTERTABLE_API_URL` (they refuse to run against production). They print each
+test as it starts and finishes; pass `TESTARGS` to narrow the run, e.g.
+`make testacc TESTARGS="-run TestAccTaskResource"`.
 
 ## Releasing
 
