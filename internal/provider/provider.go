@@ -149,6 +149,7 @@ func (p *AltertableProvider) Resources(_ context.Context) []func() resource.Reso
 		NewRoleSetResource,
 		NewCredentialResource,
 		NewUserResource,
+		NewTaskResource,
 	}
 }
 
@@ -161,5 +162,6 @@ func (p *AltertableProvider) DataSources(_ context.Context) []func() datasource.
 		NewServiceAccountDataSource,
 		NewCredentialDataSource,
 		NewWhoamiDataSource,
+		NewTaskDataSource,
 	}
 }

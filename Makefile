@@ -13,7 +13,7 @@ test:
 	go test ./... -count=1
 
 testacc:
-	TF_ACC=1 go test ./... -count=1 -timeout 120m
+	TF_ACC=1 go test ./... -count=1 -timeout 120m -p 1 -v $(TESTARGS)
 
 lint:
 	golangci-lint run

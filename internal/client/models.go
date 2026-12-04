@@ -371,3 +371,121 @@ type RoleSet struct {
 	PrincipalID string      `json:"principal_id"`
 	Grants      []RoleGrant `json:"grants"`
 }
+
+// ---- Task ----
+
+type TaskRepository struct {
+	Provider     string `json:"provider"`
+	RepoFullName string `json:"repo_full_name"`
+	GitRef       string `json:"git_ref,omitempty"`
+}
+
+type AskAITaskConfig struct {
+	Instructions string `json:"instructions"`
+}
+
+type SandboxedScriptTaskConfig struct {
+	Script               string          `json:"script,omitempty"`
+	ScriptRuntime        string          `json:"script_runtime,omitempty"`
+	TimeoutSeconds       *int64          `json:"timeout_seconds,omitempty"`
+	AllowOverlappingRuns *bool           `json:"allow_overlapping_runs,omitempty"`
+	Repository           *TaskRepository `json:"repository,omitempty"`
+	WorkingDirectory     string          `json:"working_directory,omitempty"`
+}
+
+type DbtRunTaskConfig struct {
+	Repository       TaskRepository  `json:"repository"`
+	TargetDatabaseID string          `json:"target_database_id"`
+	TargetSchema     string          `json:"target_schema"`
+	DbtSelect        string          `json:"dbt_select"`
+	DbtVars          json.RawMessage `json:"dbt_vars,omitempty"`
+	ProjectDir       string          `json:"project_dir,omitempty"`
+	DbtCommand       string          `json:"dbt_command,omitempty"`
+	DbtTarget        string          `json:"dbt_target,omitempty"`
+	TimeoutSeconds   *int64          `json:"timeout_seconds,omitempty"`
+	Threads          *int64          `json:"threads,omitempty"`
+}
+
+type DltRunTaskConfig struct {
+	Script           string          `json:"script,omitempty"`
+	Instructions     string          `json:"instructions,omitempty"`
+	TargetDatabaseID string          `json:"target_database_id"`
+	TargetSchema     string          `json:"target_schema"`
+	TimeoutSeconds   *int64          `json:"timeout_seconds,omitempty"`
+	ScriptRuntime    string          `json:"script_runtime,omitempty"`
+	Repository       *TaskRepository `json:"repository,omitempty"`
+	WorkingDirectory string          `json:"working_directory,omitempty"`
+}
+
+type TaskRunAs struct {
+	Mode             string      `json:"mode"`
+	ServiceAccountID string      `json:"service_account_id,omitempty"`
+	Roles            []RoleGrant `json:"roles,omitempty"`
+}
+
+type TaskTrigger struct {
+	ID             string `json:"id,omitempty"`
+	Kind           string `json:"kind"`
+	Enabled        *bool  `json:"enabled,omitempty"`
+	CronExpression string `json:"cron_expression,omitempty"`
+	EventKind      string `json:"event_kind,omitempty"`
+}
+
+type Task struct {
+	ID              string                     `json:"id"`
+	Slug            string                     `json:"slug"`
+	Type            string                     `json:"type"`
+	Title           string                     `json:"title"`
+	Active          bool                       `json:"active"`
+	LabelIDs        []string                   `json:"label_ids"`
+	Triggers        []TaskTrigger              `json:"triggers"`
+	RunAs           TaskRunAs                  `json:"run_as"`
+	AskAI           *AskAITaskConfig           `json:"ask_ai,omitempty"`
+	SandboxedScript *SandboxedScriptTaskConfig `json:"sandboxed_script,omitempty"`
+	DbtRun          *DbtRunTaskConfig          `json:"dbt_run,omitempty"`
+	DltRun          *DltRunTaskConfig          `json:"dlt_run,omitempty"`
+	SecretNames     []string                   `json:"secret_names"`
+	URL             string                     `json:"url"`
+	EnvironmentID   string                     `json:"environment_id"`
+	CreatedAt       string                     `json:"created_at"`
+	UpdatedAt       string                     `json:"updated_at"`
+}
+
+type CreateTaskRequest struct {
+	Title           string                     `json:"title,omitempty"`
+	Active          *bool                      `json:"active,omitempty"`
+	LabelIDs        []string                   `json:"label_ids,omitempty"`
+	Triggers        []TaskTrigger              `json:"triggers,omitempty"`
+	RunAs           *TaskRunAs                 `json:"run_as,omitempty"`
+	AskAI           *AskAITaskConfig           `json:"ask_ai,omitempty"`
+	SandboxedScript *SandboxedScriptTaskConfig `json:"sandboxed_script,omitempty"`
+	DbtRun          *DbtRunTaskConfig          `json:"dbt_run,omitempty"`
+	DltRun          *DltRunTaskConfig          `json:"dlt_run,omitempty"`
+}
+
+// LabelIDs and Triggers are pointers so an empty list is still sent, clearing them.
+type UpdateTaskRequest struct {
+	Title           string                     `json:"title,omitempty"`
+	Active          *bool                      `json:"active,omitempty"`
+	LabelIDs        *[]string                  `json:"label_ids,omitempty"`
+	Triggers        *[]TaskTrigger             `json:"triggers,omitempty"`
+	RunAs           *TaskRunAs                 `json:"run_as,omitempty"`
+	AskAI           *AskAITaskConfig           `json:"ask_ai,omitempty"`
+	SandboxedScript *SandboxedScriptTaskConfig `json:"sandboxed_script,omitempty"`
+	DbtRun          *DbtRunTaskConfig          `json:"dbt_run,omitempty"`
+	DltRun          *DltRunTaskConfig          `json:"dlt_run,omitempty"`
+}
+
+type TaskResponse struct {
+	Task Task `json:"task"`
+}
+
+type TaskSecret struct {
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Description string `json:"description,omitempty"`
+}
+
+type replaceTaskSecretsRequest struct {
+	Secrets []TaskSecret `json:"secrets"`
+}

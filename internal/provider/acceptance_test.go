@@ -598,3 +598,160 @@ data "altertable_service_account" "test" {
 		}},
 	})
 }
+
+func taskCheckDestroy() resource.TestCheckFunc {
+	return checkDestroyed("altertable_task", func(a map[string]string) error {
+		_, err := testAccClient().GetTask(context.Background(), a["environment_id"], a["id"])
+		return err
+	})
+}
+
+func TestAccTaskResource_askAI(t *testing.T) {
+	configFmt := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
+data "altertable_whoami" "current" {}
+
+resource "altertable_task" "test" {
+  environment_id = altertable_environment.test.id
+  title          = "%s"
+  schedules      = [%s]
+  run_as = {
+    mode = "specific_permissions"
+    roles = [
+      { role = "organization:member", resource_id = data.altertable_whoami.current.organization_id },
+      { role = "environment:reader", resource_id = altertable_environment.test.id },
+    ]
+  }
+  ask_ai         = { instructions = "Summarize yesterday's signups." }
+}
+
+data "altertable_task" "test" {
+  environment_id = altertable_environment.test.id
+  slug           = altertable_task.test.slug
+}`
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             taskCheckDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(configFmt, "Terraform Acceptance Test Task", `"0 6 * * *"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("altertable_task.test", "id"),
+					resource.TestCheckResourceAttrSet("altertable_task.test", "slug"),
+					resource.TestCheckResourceAttr("altertable_task.test", "active", "true"),
+					resource.TestCheckResourceAttr("altertable_task.test", "schedules.#", "1"),
+					resource.TestCheckResourceAttr("altertable_task.test", "run_as.mode", "specific_permissions"),
+					resource.TestCheckResourceAttrSet("altertable_task.test", "run_as.service_account_id"),
+					resource.TestCheckResourceAttr("data.altertable_task.test", "type", "ask_ai"),
+					resource.TestCheckResourceAttr("data.altertable_task.test", "ask_ai.instructions", "Summarize yesterday's signups."),
+				),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectIdentityValueMatchesState("altertable_task.test", tfjsonpath.New("environment_id")),
+					statecheck.ExpectIdentityValueMatchesState("altertable_task.test", tfjsonpath.New("id")),
+				},
+			},
+			{
+				Config: fmt.Sprintf(configFmt, "Terraform Acceptance Test Task renamed", `"0 6 * * *", "0 18 * * *"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("altertable_task.test", plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("altertable_task.test", "title", "Terraform Acceptance Test Task renamed"),
+					resource.TestCheckResourceAttr("altertable_task.test", "schedules.#", "2"),
+				),
+			},
+			{
+				ResourceName:      "altertable_task.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					a := s.RootModule().Resources["altertable_task.test"].Primary.Attributes
+					return a["environment_id"] + ":" + a["id"], nil
+				},
+			},
+			{
+				ResourceName:    "altertable_task.test",
+				ImportState:     true,
+				ImportStateKind: resource.ImportBlockWithResourceIdentity,
+			},
+		},
+	})
+}
+
+func TestAccTaskResource_sandboxedScriptSecrets(t *testing.T) {
+	configFmt := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
+data "altertable_whoami" "current" {}
+
+resource "altertable_task" "test" {
+  environment_id = altertable_environment.test.id
+  title          = "Terraform Acceptance Test Script"
+  run_as = {
+    mode = "specific_permissions"
+    roles = [
+      { role = "organization:member", resource_id = data.altertable_whoami.current.organization_id },
+      { role = "environment:reader", resource_id = altertable_environment.test.id },
+    ]
+  }
+  sandboxed_script = {
+    repository              = { provider = "github", repo_full_name = "acme/pipelines", git_ref = "main" }
+    script_runtime          = "bash"
+    script                  = "./sync.sh"
+  }
+  secrets_wo         = %s
+  secrets_wo_version = %d
+}`
+	secretNames := func(names ...string) resource.TestCheckFunc {
+		checks := []resource.TestCheckFunc{resource.TestCheckResourceAttr("altertable_task.test", "secret_names.#", fmt.Sprint(len(names)))}
+		for _, name := range names {
+			checks = append(checks, resource.TestCheckTypeSetElemAttr("altertable_task.test", "secret_names.*", name))
+		}
+		return resource.ComposeAggregateTestCheckFunc(checks...)
+	}
+	expectUpdate := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("altertable_task.test", plancheck.ResourceActionUpdate)},
+	}
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             taskCheckDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(configFmt, `{ SECRET_A = "a1" }`, 1),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					secretNames("SECRET_A"),
+					resource.TestCheckNoResourceAttr("altertable_task.test", "secrets_wo"),
+				),
+			},
+			{
+				// A changed value alone is not sent: nothing to plan until the version is bumped.
+				Config:   fmt.Sprintf(configFmt, `{ SECRET_A = "a2" }`, 1),
+				PlanOnly: true,
+			},
+			{
+				Config:           fmt.Sprintf(configFmt, `{ SECRET_A = "a2", SECRET_B = "b1" }`, 1),
+				ConfigPlanChecks: expectUpdate,
+				Check:            secretNames("SECRET_A", "SECRET_B"),
+			},
+			{
+				Config:           fmt.Sprintf(configFmt, `{ SECRET_A = "a3", SECRET_B = "b1" }`, 2),
+				ConfigPlanChecks: expectUpdate,
+				Check:            secretNames("SECRET_A", "SECRET_B"),
+			},
+			{
+				Config:           fmt.Sprintf(configFmt, `{ SECRET_B = "b1" }`, 2),
+				ConfigPlanChecks: expectUpdate,
+				Check:            secretNames("SECRET_B"),
+			},
+			{
+				ResourceName:            "altertable_task.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"secrets_wo_version"},
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					a := s.RootModule().Resources["altertable_task.test"].Primary.Attributes
+					return a["environment_id"] + ":" + a["id"], nil
+				},
+			},
+		},
+	})
+}
