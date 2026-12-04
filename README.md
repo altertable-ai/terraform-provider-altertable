@@ -3,7 +3,7 @@
 Manage [Altertable](https://altertable.ai) resources with Terraform.
 
 > **Status:** The provider implements environments, service accounts, catalogs
-> (databases and connections), credentials, role sets, and users against the
+> (databases and connections), credentials, role sets, users, and tasks against the
 > Altertable Management REST API.
 
 ## Requirements
