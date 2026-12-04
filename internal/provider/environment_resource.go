@@ -5,12 +5,15 @@ import (
 	"fmt"
 
 	"github.com/altertable-ai/terraform-provider-altertable/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -26,13 +29,18 @@ func NewEnvironmentResource() resource.Resource { return &EnvironmentResource{} 
 type EnvironmentResource struct{ client *client.Client }
 
 type environmentResourceModel struct {
-	ID                  types.String `tfsdk:"id"`
-	Name                types.String `tfsdk:"name"`
-	CloudProvider       types.String `tfsdk:"cloud_provider"`
-	CloudProviderRegion types.String `tfsdk:"cloud_provider_region"`
-	Slug                types.String `tfsdk:"slug"`
-	CreatedAt           types.String `tfsdk:"created_at"`
-	UpdatedAt           types.String `tfsdk:"updated_at"`
+	ID                         types.String `tfsdk:"id"`
+	Name                       types.String `tfsdk:"name"`
+	CloudProvider              types.String `tfsdk:"cloud_provider"`
+	CloudProviderRegion        types.String `tfsdk:"cloud_provider_region"`
+	AIProvider                 types.String `tfsdk:"ai_provider"`
+	AIProviderAWSBedrockRegion types.String `tfsdk:"ai_provider_aws_bedrock_region"`
+	StorageProvider            types.String `tfsdk:"storage_provider"`
+	StorageRegion              types.String `tfsdk:"storage_region"`
+	StorageR2Jurisdiction      types.String `tfsdk:"storage_r2_jurisdiction"`
+	Slug                       types.String `tfsdk:"slug"`
+	CreatedAt                  types.String `tfsdk:"created_at"`
+	UpdatedAt                  types.String `tfsdk:"updated_at"`
 }
 
 func (r *EnvironmentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -42,6 +50,9 @@ func (r *EnvironmentResource) Metadata(_ context.Context, req resource.MetadataR
 func (r *EnvironmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	forceNewStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	computedStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
+	// Optional attributes the server fills in when omitted: keep the known value across plans, and
+	// replace the environment when the configured value changes.
+	forceNewComputedStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An Altertable environment. Environments are immutable: every attribute change forces a new environment.",
 		Attributes: map[string]schema.Attribute{
@@ -64,6 +75,38 @@ func (r *EnvironmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 				MarkdownDescription: "Region within the cloud provider (e.g. `fsn1` for hetzner, `eu-west-1` for aws). Changing this forces a new environment.",
 				Required:            true,
 				PlanModifiers:       forceNewStr,
+			},
+			"ai_provider": schema.StringAttribute{
+				MarkdownDescription: "AI provider: `default`, `aws_bedrock` or `mistral`. Defaults to `default`. Changing this forces a new environment.",
+				Optional:            true,
+				Computed:            true,
+				Default:             stringdefault.StaticString("default"),
+				Validators:          []validator.String{stringvalidator.OneOf("default", "aws_bedrock", "mistral")},
+				PlanModifiers:       forceNewStr,
+			},
+			"ai_provider_aws_bedrock_region": schema.StringAttribute{
+				MarkdownDescription: "AWS Bedrock region (e.g. `eu`). Required when `ai_provider` is `aws_bedrock`, and not allowed otherwise. Changing this forces a new environment.",
+				Optional:            true,
+				PlanModifiers:       forceNewStr,
+			},
+			"storage_provider": schema.StringAttribute{
+				MarkdownDescription: "Storage provider of the environment's built-in bucket: `r2` or `s3`. Changing this forces a new environment.",
+				Required:            true,
+				Validators:          []validator.String{stringvalidator.OneOf("r2", "s3")},
+				PlanModifiers:       forceNewStr,
+			},
+			"storage_region": schema.StringAttribute{
+				MarkdownDescription: "Where the built-in bucket lives: the S3 region for `s3` (e.g. `eu-west-1`, required), or the R2 location hint for `r2` (e.g. `weur`, server-assigned when omitted). Changing this forces a new environment.",
+				Optional:            true,
+				Computed:            true,
+				PlanModifiers:       forceNewComputedStr,
+			},
+			"storage_r2_jurisdiction": schema.StringAttribute{
+				MarkdownDescription: "R2 jurisdiction: `default` or `eu`. Only allowed when `storage_provider` is `r2`, where it is server-assigned when omitted. Changing this forces a new environment.",
+				Optional:            true,
+				Computed:            true,
+				Validators:          []validator.String{stringvalidator.OneOf("default", "eu")},
+				PlanModifiers:       forceNewComputedStr,
 			},
 			"slug": schema.StringAttribute{
 				MarkdownDescription: "URL-safe environment slug (server-assigned).",
@@ -95,8 +138,19 @@ func (r *EnvironmentResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	in := client.CreateEnvironmentRequest{
-		Name:          plan.Name.ValueString(),
-		CloudProvider: plan.CloudProvider.ValueString(),
+		Name:                       plan.Name.ValueString(),
+		CloudProvider:              plan.CloudProvider.ValueString(),
+		AIProvider:                 plan.AIProvider.ValueString(),
+		AIProviderAWSBedrockRegion: plan.AIProviderAWSBedrockRegion.ValueString(),
+		StorageProvider:            plan.StorageProvider.ValueString(),
+		StorageR2Jurisdiction:      plan.StorageR2Jurisdiction.ValueString(),
+	}
+	// storage_region is the S3 region or the R2 location hint, mirroring what the API returns.
+	switch plan.StorageProvider.ValueString() {
+	case "s3":
+		in.StorageS3Region = plan.StorageRegion.ValueString()
+	case "r2":
+		in.StorageR2LocationHint = plan.StorageRegion.ValueString()
 	}
 	switch plan.CloudProvider.ValueString() {
 	case "hetzner":
@@ -171,6 +225,11 @@ func (r *EnvironmentResource) apply(m *environmentResourceModel, env *client.Env
 	m.Name = types.StringValue(env.Name)
 	m.CloudProvider = types.StringValue(env.CloudProvider)
 	m.CloudProviderRegion = types.StringValue(env.CloudProviderRegion)
+	m.AIProvider = types.StringValue(env.AIProvider)
+	m.AIProviderAWSBedrockRegion = optString(env.AIProviderAWSBedrockRegion)
+	m.StorageProvider = types.StringValue(env.StorageProvider)
+	m.StorageRegion = types.StringValue(env.StorageRegion)
+	m.StorageR2Jurisdiction = optString(env.StorageR2Jurisdiction)
 	m.Slug = types.StringValue(env.Slug)
 	m.CreatedAt = types.StringValue(env.CreatedAt)
 	m.UpdatedAt = types.StringValue(env.UpdatedAt)

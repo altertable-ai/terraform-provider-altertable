@@ -27,9 +27,14 @@ data "altertable_environment" "production" {
 
 ### Read-Only
 
+- `ai_provider` (String) AI provider.
+- `ai_provider_aws_bedrock_region` (String) AWS Bedrock region (only set when `ai_provider` is `aws_bedrock`).
 - `cloud_provider` (String) Cloud provider.
 - `cloud_provider_region` (String) Cloud provider region.
 - `created_at` (String) Creation timestamp.
 - `id` (String) Environment identifier.
 - `name` (String) Human-readable environment name.
+- `storage_provider` (String) Storage provider of the built-in bucket.
+- `storage_r2_jurisdiction` (String) R2 jurisdiction (only set when `storage_provider` is `r2`).
+- `storage_region` (String) S3 region or R2 location hint of the built-in bucket.
 - `updated_at` (String) Last update timestamp.
