@@ -5,8 +5,14 @@ name: Release Gate
 # `e2e-verified` label to the release PR. This check is a no-op on non-release
 # PRs, so it can safely be marked "required" in branch protection for `main`.
 
+# Runs on `pull_request` rather than `pull_request_target`: GitHub restricts
+# `pull_request_target` on public repositories by default, which made this
+# workflow fail at startup and left the required check unreported. Release PRs
+# are opened from a branch of this repository, so the token still gets the
+# `pull-requests: write` permission needed to clear the label.
+
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, labeled, unlabeled]
 
 permissions:
