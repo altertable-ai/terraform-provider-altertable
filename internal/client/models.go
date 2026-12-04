@@ -31,8 +31,16 @@ type Environment struct {
 	Slug                string `json:"slug"`
 	CloudProvider       string `json:"cloud_provider"`
 	CloudProviderRegion string `json:"cloud_provider_region"`
-	CreatedAt           string `json:"created_at"`
-	UpdatedAt           string `json:"updated_at"`
+	AIProvider          string `json:"ai_provider"`
+	// AIProviderAWSBedrockRegion is only set when AIProvider is "aws_bedrock".
+	AIProviderAWSBedrockRegion string `json:"ai_provider_aws_bedrock_region"`
+	StorageProvider            string `json:"storage_provider"`
+	// StorageRegion is the S3 region for "s3" storage and the R2 location hint for "r2" storage.
+	StorageRegion string `json:"storage_region"`
+	// StorageR2Jurisdiction is only set when StorageProvider is "r2".
+	StorageR2Jurisdiction string `json:"storage_r2_jurisdiction"`
+	CreatedAt             string `json:"created_at"`
+	UpdatedAt             string `json:"updated_at"`
 }
 
 type CreateEnvironmentRequest struct {
@@ -40,6 +48,12 @@ type CreateEnvironmentRequest struct {
 	CloudProvider              string `json:"cloud_provider"`
 	CloudProviderHetznerRegion string `json:"cloud_provider_hetzner_region,omitempty"`
 	CloudProviderAWSRegion     string `json:"cloud_provider_aws_region,omitempty"`
+	AIProvider                 string `json:"ai_provider"`
+	AIProviderAWSBedrockRegion string `json:"ai_provider_aws_bedrock_region,omitempty"`
+	StorageProvider            string `json:"storage_provider"`
+	StorageS3Region            string `json:"storage_s3_region,omitempty"`
+	StorageR2LocationHint      string `json:"storage_r2_location_hint,omitempty"`
+	StorageR2Jurisdiction      string `json:"storage_r2_jurisdiction,omitempty"`
 }
 
 type EnvironmentResponse struct {

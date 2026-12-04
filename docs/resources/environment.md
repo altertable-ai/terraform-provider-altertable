@@ -14,9 +14,11 @@ An Altertable environment. Environments are immutable: every attribute change fo
 
 ```terraform
 resource "altertable_environment" "example" {
-  name           = "Production"
-  cloud_provider = "aws"
-  # cloud_provider_region = "eu-west-1"
+  name                  = "Production"
+  cloud_provider        = "aws"
+  cloud_provider_region = "eu-west-1"
+  storage_provider      = "s3"
+  storage_region        = "eu-west-1"
 }
 ```
 
@@ -28,6 +30,14 @@ resource "altertable_environment" "example" {
 - `cloud_provider` (String) Cloud provider: `hetzner` or `aws`. Changing this forces a new environment.
 - `cloud_provider_region` (String) Region within the cloud provider (e.g. `fsn1` for hetzner, `eu-west-1` for aws). Changing this forces a new environment.
 - `name` (String) Human-readable environment name. Changing this forces a new environment.
+- `storage_provider` (String) Storage provider of the environment's built-in bucket: `r2` or `s3`. Changing this forces a new environment.
+
+### Optional
+
+- `ai_provider` (String) AI provider: `default`, `aws_bedrock` or `mistral`. Defaults to `default`. Changing this forces a new environment.
+- `ai_provider_aws_bedrock_region` (String) AWS Bedrock region (e.g. `eu`). Required when `ai_provider` is `aws_bedrock`, and not allowed otherwise. Changing this forces a new environment.
+- `storage_r2_jurisdiction` (String) R2 jurisdiction: `default` or `eu`. Only allowed when `storage_provider` is `r2`, where it is server-assigned when omitted. Changing this forces a new environment.
+- `storage_region` (String) Where the built-in bucket lives: the S3 region for `s3` (e.g. `eu-west-1`, required), or the R2 location hint for `r2` (e.g. `weur`, server-assigned when omitted). Changing this forces a new environment.
 
 ### Read-Only
 

@@ -15,13 +15,14 @@ func TestCreateEnvironmentPostsAndDecodes(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		gotBody = string(b)
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"environment":{"id":"env_1","slug":"prod","name":"Production","cloud_provider":"aws","cloud_provider_region":"eu-west-1"}}`)
+		_, _ = io.WriteString(w, `{"environment":{"id":"env_1","slug":"prod","name":"Production","cloud_provider":"aws","cloud_provider_region":"eu-west-1","ai_provider":"default","ai_provider_aws_bedrock_region":null,"storage_provider":"s3","storage_region":"eu-west-1","storage_r2_jurisdiction":null}}`)
 	}))
 	defer srv.Close()
 
 	c := NewClient(srv.URL, "k", "test")
 	env, err := c.CreateEnvironment(context.Background(), CreateEnvironmentRequest{
 		Name: "Production", CloudProvider: "aws", CloudProviderAWSRegion: "eu-west-1",
+		AIProvider: "default", StorageProvider: "s3", StorageS3Region: "eu-west-1",
 	})
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -31,6 +32,17 @@ func TestCreateEnvironmentPostsAndDecodes(t *testing.T) {
 	}
 	if !contains(gotBody, `"cloud_provider_aws_region":"eu-west-1"`) {
 		t.Errorf("body = %s", gotBody)
+	}
+	for _, want := range []string{`"ai_provider":"default"`, `"storage_provider":"s3"`, `"storage_s3_region":"eu-west-1"`} {
+		if !contains(gotBody, want) {
+			t.Errorf("body = %s, want %s", gotBody, want)
+		}
+	}
+	if contains(gotBody, "storage_r2") || contains(gotBody, "bedrock") {
+		t.Errorf("body = %s, unset optional fields must be omitted", gotBody)
+	}
+	if env.StorageProvider != "s3" || env.StorageRegion != "eu-west-1" || env.StorageR2Jurisdiction != "" || env.AIProvider != "default" {
+		t.Errorf("env = %+v", env)
 	}
 	if env.ID != "env_1" || env.CloudProvider != "aws" {
 		t.Errorf("env = %+v", env)

@@ -20,6 +20,17 @@ func testAccClient() *client.Client {
 	return client.NewClient(os.Getenv("ALTERTABLE_API_URL"), os.Getenv("ALTERTABLE_API_KEY"), "test")
 }
 
+// testAccEnvironmentConfig renders an altertable_environment block.
+func testAccEnvironmentConfig(resourceName, name string) string {
+	return fmt.Sprintf(`resource "altertable_environment" "%s" {
+  name                  = "%s"
+  cloud_provider        = "hetzner"
+  cloud_provider_region = "fsn1"
+  storage_provider      = "r2"
+}
+`, resourceName, name)
+}
+
 // checkDestroyed asserts every resource of resourceType is gone from the API after destroy.
 // Deletes are synchronous, so one GET suffices: a hit means the resource leaked.
 func checkDestroyed(resourceType string, probe func(attrs map[string]string) error) resource.TestCheckFunc {
@@ -52,11 +63,7 @@ func catalogCheckDestroy() resource.TestCheckFunc {
 }
 
 func TestAccEnvironmentResource_basic(t *testing.T) {
-	const config = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}`
+	config := testAccEnvironmentConfig("test", "Terraform Acceptance Test")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -72,6 +79,11 @@ func TestAccEnvironmentResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("altertable_environment.test", "name", "Terraform Acceptance Test"),
 					resource.TestCheckResourceAttr("altertable_environment.test", "cloud_provider", "hetzner"),
 					resource.TestCheckResourceAttr("altertable_environment.test", "cloud_provider_region", "fsn1"),
+					resource.TestCheckResourceAttr("altertable_environment.test", "ai_provider", "default"),
+					resource.TestCheckNoResourceAttr("altertable_environment.test", "ai_provider_aws_bedrock_region"),
+					resource.TestCheckResourceAttr("altertable_environment.test", "storage_provider", "r2"),
+					resource.TestCheckResourceAttrSet("altertable_environment.test", "storage_region"),
+					resource.TestCheckResourceAttrSet("altertable_environment.test", "storage_r2_jurisdiction"),
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectIdentityValueMatchesState("altertable_environment.test", tfjsonpath.New("id")),
@@ -87,12 +99,7 @@ func TestAccEnvironmentResource_basic(t *testing.T) {
 }
 
 func TestAccCatalogResource_basic(t *testing.T) {
-	const configFmt = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+	configFmt := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
 resource "altertable_catalog" "test" {
   environment_id = altertable_environment.test.id
   engine         = "altertable"
@@ -151,12 +158,7 @@ func TestAccCatalogResource_postgresConnection(t *testing.T) {
 	// A connection catalog (engine != "altertable"). Credentials are intentionally fake: the
 	// backend persists the config without testing connectivity, so create succeeds. Connection
 	// config is write-only (never returned by the API), so there is no import step here.
-	const config = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+	config := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
 resource "altertable_catalog" "test" {
   environment_id = altertable_environment.test.id
   engine         = "postgres"
@@ -197,12 +199,7 @@ func TestAccBucketResource_basic(t *testing.T) {
 	// Access keys are intentionally fake: the backend persists them without testing
 	// connectivity, so create succeeds. They are write-only (never returned by the
 	// API), hence ImportStateVerifyIgnore below.
-	const configFmt = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+	configFmt := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
 resource "altertable_bucket" "test" {
   environment_id    = altertable_environment.test.id
   name              = "%s"
@@ -280,12 +277,7 @@ func TestAccBucketResource_roleArn(t *testing.T) {
 	// The role ARN is fake: the backend only checks its format on save and assumes the
 	// role lazily, so create succeeds without a real AWS role.
 	const roleARN = "arn:aws:iam::123456789012:role/terraform-acceptance-test"
-	const envConfig = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test Bucket Role"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-`
+	envConfig := testAccEnvironmentConfig("test", "Terraform Acceptance Test Bucket Role")
 	roleConfig := envConfig + fmt.Sprintf(`
 resource "altertable_bucket" "test" {
   environment_id = altertable_environment.test.id
@@ -449,12 +441,7 @@ resource "altertable_role_set" "test" {
 }
 
 func TestAccCredentialResource_basic(t *testing.T) {
-	const config = `resource "altertable_environment" "test" {
-  name                  = "Terraform Acceptance Test"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+	config := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
 resource "altertable_service_account" "test" {
   label = "Terraform Acceptance Test Service Account"
 
@@ -536,19 +523,24 @@ func TestAccEnvironmentDataSource_basic(t *testing.T) {
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config: `
-resource "altertable_environment" "seed" {
-  name                  = "Terraform Acceptance Test Environment Data Source"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+			Config: testAccEnvironmentConfig("seed", "Terraform Acceptance Test Environment Data Source") + `
 data "altertable_environment" "test" {
   slug = altertable_environment.seed.slug
 }`,
-			Check: resource.TestCheckResourceAttrPair(
-				"data.altertable_environment.test", "id",
-				"altertable_environment.seed", "id"),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttrPair(
+					"data.altertable_environment.test", "id",
+					"altertable_environment.seed", "id"),
+				resource.TestCheckResourceAttrPair(
+					"data.altertable_environment.test", "storage_provider",
+					"altertable_environment.seed", "storage_provider"),
+				resource.TestCheckResourceAttrPair(
+					"data.altertable_environment.test", "storage_region",
+					"altertable_environment.seed", "storage_region"),
+				resource.TestCheckResourceAttrPair(
+					"data.altertable_environment.test", "ai_provider",
+					"altertable_environment.seed", "ai_provider"),
+			),
 		}},
 	})
 }
@@ -558,13 +550,7 @@ func TestAccBucketDataSource_basic(t *testing.T) {
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config: `
-resource "altertable_environment" "seed" {
-  name                  = "Terraform Acceptance Test Bucket Data Source"
-  cloud_provider        = "hetzner"
-  cloud_provider_region = "fsn1"
-}
-
+			Config: testAccEnvironmentConfig("seed", "Terraform Acceptance Test Bucket Data Source") + `
 resource "altertable_bucket" "seed" {
   environment_id    = altertable_environment.seed.id
   name              = "terraform-acceptance-test-bucket-ds"
