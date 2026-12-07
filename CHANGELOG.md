@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0](https://github.com/altertable-ai/terraform-provider-altertable/compare/v0.3.1...v0.4.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* storage_provider is now required on altertable_environment.
+
+### Features
+
+* let buckets authenticate by assuming an IAM role ([89287b4](https://github.com/altertable-ai/terraform-provider-altertable/commit/89287b4454bd59577e8a0e97c18530385f0d2f75))
+* let buckets authenticate by assuming an IAM role ([f41bae5](https://github.com/altertable-ai/terraform-provider-altertable/commit/f41bae56e881d35bbc996514519da3f9b1ce987e))
+* manage tasks with altertable_task ([4322f78](https://github.com/altertable-ai/terraform-provider-altertable/commit/4322f7858b21d0780940ddaf5bf7837e4098e3b1))
+* manage tasks with altertable_task ([aa445d4](https://github.com/altertable-ai/terraform-provider-altertable/commit/aa445d4504fdb0e34490349ecb3e50524b9cddc8))
+* require storage_provider and expose AI/storage settings on environments ([4dad206](https://github.com/altertable-ai/terraform-provider-altertable/commit/4dad2066e5d1a47c2d3c89ae422e3702a69d0d60))
+
+
+### Bug Fixes
+
+* **deps:** bump golang.org/x/crypto and google.golang.org/grpc ([c81863a](https://github.com/altertable-ai/terraform-provider-altertable/commit/c81863aef476369ea6fbd1fa897c725794d5043d))
+* **deps:** resolve Dependabot alerts for x/crypto and grpc ([9e19be0](https://github.com/altertable-ai/terraform-provider-altertable/commit/9e19be0cae3796236f90688ca8c7fe2f2b88ba07))
+
 ## [0.3.1](https://github.com/altertable-ai/terraform-provider-altertable/compare/v0.3.0...v0.3.1) (2026-07-16)
 
 
