@@ -5,7 +5,8 @@
     ".": {
       "release-type": "go",
       "package-name": "terraform-provider-altertable",
-      "draft": true
+      "draft": true,
+      "bump-minor-pre-major": true
     }
   }
 }
