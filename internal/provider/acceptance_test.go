@@ -436,6 +436,22 @@ resource "altertable_role_set" "test" {
 				Config: withRoleSet,
 				Check:  resource.TestCheckResourceAttrSet("altertable_role_set.test", "id"),
 			},
+			{
+				// String import: the prefix names the principal kind.
+				ResourceName:      "altertable_role_set.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					rs := s.RootModule().Resources["altertable_role_set.test"]
+					return "service_account:" + rs.Primary.Attributes["service_account_id"], nil
+				},
+			},
+			{
+				// Import via the typed identity block (Terraform 1.12+).
+				ResourceName:    "altertable_role_set.test",
+				ImportState:     true,
+				ImportStateKind: resource.ImportBlockWithResourceIdentity,
+			},
 		},
 	})
 }
