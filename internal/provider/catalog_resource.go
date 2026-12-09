@@ -8,6 +8,7 @@ import (
 
 	"github.com/altertable-ai/terraform-provider-altertable/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -62,6 +63,8 @@ func (r *CatalogResource) Metadata(_ context.Context, req resource.MetadataReque
 }
 
 var portValidators = []validator.Int64{int64validator.Between(1, 65535)}
+
+var sqlIdentifierPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 func sshTunnelAttribute() schema.SingleNestedAttribute {
 	return schema.SingleNestedAttribute{
@@ -214,9 +217,18 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				MarkdownDescription: "Bucket tables connection settings. Engine: `bucket_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
-					"bucket_id":        schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
-					"file_format":      schema.StringAttribute{MarkdownDescription: "File format. One of `parquet`, `csv`, `json`.", Required: true, Validators: []validator.String{stringvalidator.OneOf("parquet", "csv", "json")}},
-					"tables":           schema.StringAttribute{MarkdownDescription: "Table definitions as a JSON object mapping table names to strings.", Required: true},
+					"bucket_id": schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
+					"tables": schema.MapNestedAttribute{
+						MarkdownDescription: "Tables by name (a valid SQL identifier), each read from the files matching its `path`.",
+						Required:            true,
+						Validators:          []validator.Map{mapvalidator.KeysAre(stringvalidator.RegexMatches(sqlIdentifierPattern, "must be a valid SQL identifier"))},
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"path":        schema.StringAttribute{MarkdownDescription: "Path of the table's files in the bucket, e.g. `events/**/*.parquet`. `*` and `?` match within a folder, `**` any depth; `{name}` and `{name:%Y/%m/%d}` placeholders become text and timestamp columns.", Required: true},
+								"file_format": schema.StringAttribute{MarkdownDescription: "File format. One of `parquet`, `csv`, `json`.", Required: true, Validators: []validator.String{stringvalidator.OneOf("parquet", "csv", "json")}},
+							},
+						},
+					},
 					"assume_immutable": schema.BoolAttribute{MarkdownDescription: "Treat files as immutable.", Optional: true},
 				},
 			},
@@ -295,11 +307,6 @@ func (r *CatalogResource) ValidateConfig(ctx context.Context, req resource.Valid
 		resp.Diagnostics.AddError("Invalid catalog config", msg)
 	}
 
-	if c := cfg.BucketTablesConfig; c != nil {
-		if err := validTablesJSON(c.Tables); err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("bucket_tables_config").AtName("tables"), "Invalid tables", err.Error())
-		}
-	}
 	if c := cfg.IcebergTablesConfig; c != nil {
 		if err := validTablesJSON(c.Tables); err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("iceberg_tables_config").AtName("tables"), "Invalid tables", err.Error())

@@ -116,10 +116,14 @@ type bigQueryConfigModel struct {
 }
 
 type bucketTablesConfigModel struct {
-	BucketID        types.String `tfsdk:"bucket_id"`
-	FileFormat      types.String `tfsdk:"file_format"`
-	AssumeImmutable types.Bool   `tfsdk:"assume_immutable"`
-	Tables          types.String `tfsdk:"tables"`
+	BucketID        types.String                `tfsdk:"bucket_id"`
+	AssumeImmutable types.Bool                  `tfsdk:"assume_immutable"`
+	Tables          map[string]bucketTableModel `tfsdk:"tables"`
+}
+
+type bucketTableModel struct {
+	Path       types.String `tfsdk:"path"`
+	FileFormat types.String `tfsdk:"file_format"`
 }
 
 type icebergTablesConfigModel struct {
@@ -242,6 +246,16 @@ func ptrString(v types.String) *string {
 	}
 	s := v.ValueString()
 	return &s
+}
+
+func bucketTablesToClient(tables map[string]bucketTableModel) map[string]client.ConnectionBucketTable {
+	clientTablesByName := make(map[string]client.ConnectionBucketTable, len(tables))
+	for name, table := range tables {
+		clientTablesByName[name] = client.ConnectionBucketTable{
+			Path: table.Path.ValueString(), FileFormat: table.FileFormat.ValueString(),
+		}
+	}
+	return clientTablesByName
 }
 
 // validTablesJSON reports whether v holds a JSON object mapping table names to strings, matching
@@ -371,9 +385,9 @@ func (m *catalogResourceModel) applyConfigsToCreate(in *client.CreateConnectionR
 	}
 	if c := m.BucketTablesConfig; c != nil {
 		in.BucketTablesConfig = &client.ConnectionBucketTablesConfig{
-			BucketID: c.BucketID.ValueString(), FileFormat: c.FileFormat.ValueString(),
+			BucketID:        c.BucketID.ValueString(),
 			AssumeImmutable: c.AssumeImmutable.ValueBool(),
-			Tables:          json.RawMessage(c.Tables.ValueString()),
+			Tables:          bucketTablesToClient(c.Tables),
 		}
 	}
 	if c := m.IcebergTablesConfig; c != nil {

@@ -186,9 +186,10 @@ func TestAccCatalogResource_connections(t *testing.T) {
     password    = "not-a-real-password"
   }`,
 		"bucket_tables": `bucket_tables_config = {
-    bucket_id   = altertable_bucket.test.id
-    file_format = "parquet"
-    tables      = jsonencode({ events = "events/**/*.parquet" })
+    bucket_id = altertable_bucket.test.id
+    tables = {
+      events = { path = "events/**/*.parquet", file_format = "parquet" }
+    }
   }`,
 		"iceberg_tables": `iceberg_tables_config = {
     bucket_id = altertable_bucket.test.id

@@ -102,12 +102,20 @@ Optional:
 Required:
 
 - `bucket_id` (String) Storage bucket ID.
-- `file_format` (String) File format. One of `parquet`, `csv`, `json`.
-- `tables` (String) Table definitions as a JSON object mapping table names to strings.
+- `tables` (Attributes Map) Tables by name (a valid SQL identifier), each read from the files matching its `path`. (see [below for nested schema](#nestedatt--bucket_tables_config--tables))
 
 Optional:
 
 - `assume_immutable` (Boolean) Treat files as immutable.
+
+<a id="nestedatt--bucket_tables_config--tables"></a>
+### Nested Schema for `bucket_tables_config.tables`
+
+Required:
+
+- `file_format` (String) File format. One of `parquet`, `csv`, `json`.
+- `path` (String) Path of the table's files in the bucket, e.g. `events/**/*.parquet`. `*` and `?` match within a folder, `**` any depth; `{name}` and `{name:%Y/%m/%d}` placeholders become text and timestamp columns.
+
 
 
 <a id="nestedatt--duckdb_config"></a>
