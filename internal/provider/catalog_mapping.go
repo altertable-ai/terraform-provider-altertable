@@ -12,8 +12,8 @@ import (
 const engineAltertable = "altertable"
 
 var connectionEngines = []string{
-	"postgres", "bigquery", "redshift", "snowflake", "mariadb", "mysql",
-	"supabase", "buckettables", "icebergtables", "r2catalog", "s3tables",
+	"postgres", "big_query", "redshift", "snowflake", "mariadb", "mysql",
+	"supabase", "bucket_tables", "iceberg_tables", "r2_catalog", "s3_tables",
 	"glue", "duckdb",
 }
 
@@ -28,13 +28,13 @@ var engineBlocks = map[string]string{
 	// service-account credentials JSON, which the REST API does not currently accept (it's a
 	// file-upload secret stripped from the REST input). The block is still required (an empty block
 	// suffices for now); add a required write-only `credentials_json` field once REST exposes it.
-	"bigquery":      "bigquery_config",
-	"buckettables":  "bucket_tables_config",
-	"icebergtables": "iceberg_tables_config",
-	"duckdb":        "duckdb_config",
-	"r2catalog":     "r2_catalog_config",
-	"s3tables":      "s3_tables_config",
-	"glue":          "glue_config",
+	"big_query":      "bigquery_config",
+	"bucket_tables":  "bucket_tables_config",
+	"iceberg_tables": "iceberg_tables_config",
+	"duckdb":         "duckdb_config",
+	"r2_catalog":     "r2_catalog_config",
+	"s3_tables":      "s3_tables_config",
+	"glue":           "glue_config",
 }
 
 func allEngines() []string {
@@ -116,10 +116,14 @@ type bigQueryConfigModel struct {
 }
 
 type bucketTablesConfigModel struct {
-	BucketID        types.String `tfsdk:"bucket_id"`
-	FileFormat      types.String `tfsdk:"file_format"`
-	AssumeImmutable types.Bool   `tfsdk:"assume_immutable"`
-	Tables          types.String `tfsdk:"tables"`
+	BucketID        types.String                `tfsdk:"bucket_id"`
+	AssumeImmutable types.Bool                  `tfsdk:"assume_immutable"`
+	Tables          map[string]bucketTableModel `tfsdk:"tables"`
+}
+
+type bucketTableModel struct {
+	Path       types.String `tfsdk:"path"`
+	FileFormat types.String `tfsdk:"file_format"`
 }
 
 type icebergTablesConfigModel struct {
@@ -149,6 +153,7 @@ type glueConfigModel struct {
 	Warehouse     types.String `tfsdk:"warehouse"`
 	DefaultRegion types.String `tfsdk:"default_region"`
 	RoleARN       types.String `tfsdk:"role_arn"`
+	DefaultSchema types.String `tfsdk:"default_schema"`
 }
 
 func (m *catalogResourceModel) setConnectionBlocks() []string {
@@ -241,6 +246,16 @@ func ptrString(v types.String) *string {
 	}
 	s := v.ValueString()
 	return &s
+}
+
+func bucketTablesToClient(tables map[string]bucketTableModel) map[string]client.ConnectionBucketTable {
+	clientTablesByName := make(map[string]client.ConnectionBucketTable, len(tables))
+	for name, table := range tables {
+		clientTablesByName[name] = client.ConnectionBucketTable{
+			Path: table.Path.ValueString(), FileFormat: table.FileFormat.ValueString(),
+		}
+	}
+	return clientTablesByName
 }
 
 // validTablesJSON reports whether v holds a JSON object mapping table names to strings, matching
@@ -370,9 +385,9 @@ func (m *catalogResourceModel) applyConfigsToCreate(in *client.CreateConnectionR
 	}
 	if c := m.BucketTablesConfig; c != nil {
 		in.BucketTablesConfig = &client.ConnectionBucketTablesConfig{
-			BucketID: c.BucketID.ValueString(), FileFormat: c.FileFormat.ValueString(),
+			BucketID:        c.BucketID.ValueString(),
 			AssumeImmutable: c.AssumeImmutable.ValueBool(),
-			Tables:          json.RawMessage(c.Tables.ValueString()),
+			Tables:          bucketTablesToClient(c.Tables),
 		}
 	}
 	if c := m.IcebergTablesConfig; c != nil {
@@ -401,7 +416,7 @@ func (m *catalogResourceModel) applyConfigsToCreate(in *client.CreateConnectionR
 	if c := m.GlueConfig; c != nil {
 		in.GlueConfig = &client.ConnectionGlueConfig{
 			Warehouse: c.Warehouse.ValueString(), DefaultRegion: c.DefaultRegion.ValueString(),
-			RoleARN: c.RoleARN.ValueString(),
+			RoleARN: c.RoleARN.ValueString(), DefaultSchema: c.DefaultSchema.ValueString(),
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/altertable-ai/terraform-provider-altertable/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -63,6 +64,8 @@ func (r *CatalogResource) Metadata(_ context.Context, req resource.MetadataReque
 
 var portValidators = []validator.Int64{int64validator.Between(1, 65535)}
 
+var sqlIdentifierPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+
 func sshTunnelAttribute() schema.SingleNestedAttribute {
 	return schema.SingleNestedAttribute{
 		MarkdownDescription: "Optional SSH bastion tunnel used to reach the database.",
@@ -115,7 +118,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers:       forceNewStr,
 			},
 			"engine": schema.StringAttribute{
-				MarkdownDescription: "Catalog engine. `altertable` for a native database; otherwise an external connection engine (one of `postgres`, `redshift`, `supabase`, `mysql`, `mariadb`, `snowflake`, `bigquery`, `buckettables`, `icebergtables`, `r2catalog`, `s3tables`, `glue`, `duckdb`). Changing this forces a new catalog.",
+				MarkdownDescription: "Catalog engine. `altertable` for a native database; otherwise an external connection engine (one of `postgres`, `redshift`, `supabase`, `mysql`, `mariadb`, `snowflake`, `big_query`, `bucket_tables`, `iceberg_tables`, `r2_catalog`, `s3_tables`, `glue`, `duckdb`). Changing this forces a new catalog.",
 				Required:            true,
 				PlanModifiers:       forceNewStr,
 				Validators:          []validator.String{stringvalidator.OneOf(allEngines()...)},
@@ -203,7 +206,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"bigquery_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "BigQuery connection settings. Engine: `bigquery`.",
+				MarkdownDescription: "BigQuery connection settings. Engine: `big_query`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"dataset":             schema.StringAttribute{MarkdownDescription: "BigQuery dataset.", Optional: true},
@@ -211,17 +214,26 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"bucket_tables_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "Bucket tables connection settings. Engine: `buckettables`.",
+				MarkdownDescription: "Bucket tables connection settings. Engine: `bucket_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
-					"bucket_id":        schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
-					"file_format":      schema.StringAttribute{MarkdownDescription: "File format. One of `parquet`, `csv`, `json`.", Required: true, Validators: []validator.String{stringvalidator.OneOf("parquet", "csv", "json")}},
-					"tables":           schema.StringAttribute{MarkdownDescription: "Table definitions as a JSON object mapping table names to strings.", Required: true},
+					"bucket_id": schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
+					"tables": schema.MapNestedAttribute{
+						MarkdownDescription: "Tables by name (a valid SQL identifier), each read from the files matching its `path`.",
+						Required:            true,
+						Validators:          []validator.Map{mapvalidator.KeysAre(stringvalidator.RegexMatches(sqlIdentifierPattern, "must be a valid SQL identifier"))},
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"path":        schema.StringAttribute{MarkdownDescription: "Path of the table's files in the bucket, e.g. `events/**/*.parquet`. `*` and `?` match within a folder, `**` any depth; `{name}` and `{name:%Y/%m/%d}` placeholders become text and timestamp columns.", Required: true},
+								"file_format": schema.StringAttribute{MarkdownDescription: "File format. One of `parquet`, `csv`, `json`.", Required: true, Validators: []validator.String{stringvalidator.OneOf("parquet", "csv", "json")}},
+							},
+						},
+					},
 					"assume_immutable": schema.BoolAttribute{MarkdownDescription: "Treat files as immutable.", Optional: true},
 				},
 			},
 			"iceberg_tables_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "Iceberg tables connection settings. Engine: `icebergtables`.",
+				MarkdownDescription: "Iceberg tables connection settings. Engine: `iceberg_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"bucket_id": schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
@@ -237,7 +249,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"r2_catalog_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "Cloudflare R2 catalog connection settings. Engine: `r2catalog`.",
+				MarkdownDescription: "Cloudflare R2 catalog connection settings. Engine: `r2_catalog`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"warehouse": schema.StringAttribute{MarkdownDescription: "Warehouse name.", Required: true},
@@ -246,7 +258,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"s3_tables_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "AWS S3 Tables connection settings. Engine: `s3tables`.",
+				MarkdownDescription: "AWS S3 Tables connection settings. Engine: `s3_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"warehouse":             schema.StringAttribute{MarkdownDescription: "Warehouse name.", Required: true},
@@ -262,6 +274,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"warehouse":      schema.StringAttribute{MarkdownDescription: "Warehouse name.", Required: true},
 					"default_region": schema.StringAttribute{MarkdownDescription: "AWS region.", Required: true},
 					"role_arn":       schema.StringAttribute{MarkdownDescription: "IAM role ARN.", Required: true},
+					"default_schema": schema.StringAttribute{MarkdownDescription: "Default Glue database (schema).", Required: true},
 				},
 			},
 		},
@@ -294,11 +307,6 @@ func (r *CatalogResource) ValidateConfig(ctx context.Context, req resource.Valid
 		resp.Diagnostics.AddError("Invalid catalog config", msg)
 	}
 
-	if c := cfg.BucketTablesConfig; c != nil {
-		if err := validTablesJSON(c.Tables); err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("bucket_tables_config").AtName("tables"), "Invalid tables", err.Error())
-		}
-	}
 	if c := cfg.IcebergTablesConfig; c != nil {
 		if err := validTablesJSON(c.Tables); err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("iceberg_tables_config").AtName("tables"), "Invalid tables", err.Error())

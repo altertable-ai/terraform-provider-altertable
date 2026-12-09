@@ -137,10 +137,14 @@ type ConnectionSnowflakeConfig struct {
 }
 
 type ConnectionBucketTablesConfig struct {
-	BucketID        string          `json:"bucket_id,omitempty"`
-	FileFormat      string          `json:"file_format,omitempty"`
-	AssumeImmutable bool            `json:"assume_immutable,omitempty"`
-	Tables          json.RawMessage `json:"tables,omitempty"`
+	BucketID        string                           `json:"bucket_id,omitempty"`
+	AssumeImmutable bool                             `json:"assume_immutable,omitempty"`
+	Tables          map[string]ConnectionBucketTable `json:"tables"`
+}
+
+type ConnectionBucketTable struct {
+	Path       string `json:"path"`
+	FileFormat string `json:"file_format"`
 }
 
 type ConnectionIcebergTablesConfig struct {
@@ -170,6 +174,7 @@ type ConnectionGlueConfig struct {
 	Warehouse     string `json:"warehouse,omitempty"`
 	DefaultRegion string `json:"default_region,omitempty"`
 	RoleARN       string `json:"role_arn,omitempty"`
+	DefaultSchema string `json:"default_schema,omitempty"`
 }
 
 type CreateConnectionRequest struct {

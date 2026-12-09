@@ -39,7 +39,7 @@ resource "altertable_catalog" "analytics" {
 # An AWS S3 Tables connection catalog.
 resource "altertable_catalog" "lake" {
   environment_id = altertable_environment.example.id
-  engine         = "s3tables"
+  engine         = "s3_tables"
   name           = "Lake"
 
   s3_tables_config = {
@@ -56,24 +56,24 @@ resource "altertable_catalog" "lake" {
 
 ### Required
 
-- `engine` (String) Catalog engine. `altertable` for a native database; otherwise an external connection engine (one of `postgres`, `redshift`, `supabase`, `mysql`, `mariadb`, `snowflake`, `bigquery`, `buckettables`, `icebergtables`, `r2catalog`, `s3tables`, `glue`, `duckdb`). Changing this forces a new catalog.
+- `engine` (String) Catalog engine. `altertable` for a native database; otherwise an external connection engine (one of `postgres`, `redshift`, `supabase`, `mysql`, `mariadb`, `snowflake`, `big_query`, `bucket_tables`, `iceberg_tables`, `r2_catalog`, `s3_tables`, `glue`, `duckdb`). Changing this forces a new catalog.
 - `environment_id` (String) Parent environment ID. Changing this forces a new catalog.
 - `name` (String) Human-readable catalog name.
 
 ### Optional
 
-- `bigquery_config` (Attributes) BigQuery connection settings. Engine: `bigquery`. (see [below for nested schema](#nestedatt--bigquery_config))
+- `bigquery_config` (Attributes) BigQuery connection settings. Engine: `big_query`. (see [below for nested schema](#nestedatt--bigquery_config))
 - `bucket_id` (String) Storage bucket ID. Only valid when `engine = "altertable"`.
-- `bucket_tables_config` (Attributes) Bucket tables connection settings. Engine: `buckettables`. (see [below for nested schema](#nestedatt--bucket_tables_config))
+- `bucket_tables_config` (Attributes) Bucket tables connection settings. Engine: `bucket_tables`. (see [below for nested schema](#nestedatt--bucket_tables_config))
 - `description` (String) Optional description.
 - `duckdb_config` (Attributes) DuckDB connection settings. Engine: `duckdb`. (see [below for nested schema](#nestedatt--duckdb_config))
 - `glue_config` (Attributes) AWS Glue connection settings. Engine: `glue`. (see [below for nested schema](#nestedatt--glue_config))
-- `iceberg_tables_config` (Attributes) Iceberg tables connection settings. Engine: `icebergtables`. (see [below for nested schema](#nestedatt--iceberg_tables_config))
+- `iceberg_tables_config` (Attributes) Iceberg tables connection settings. Engine: `iceberg_tables`. (see [below for nested schema](#nestedatt--iceberg_tables_config))
 - `mysql_config` (Attributes) MySQL connection settings. Engines: `mysql`, `mariadb`. (see [below for nested schema](#nestedatt--mysql_config))
 - `postgres_config` (Attributes) PostgreSQL connection settings. Engines: `postgres`, `redshift`, `supabase`. (see [below for nested schema](#nestedatt--postgres_config))
-- `r2_catalog_config` (Attributes) Cloudflare R2 catalog connection settings. Engine: `r2catalog`. (see [below for nested schema](#nestedatt--r2_catalog_config))
+- `r2_catalog_config` (Attributes) Cloudflare R2 catalog connection settings. Engine: `r2_catalog`. (see [below for nested schema](#nestedatt--r2_catalog_config))
 - `read_only` (Boolean) Whether the catalog is read-only.
-- `s3_tables_config` (Attributes) AWS S3 Tables connection settings. Engine: `s3tables`. (see [below for nested schema](#nestedatt--s3_tables_config))
+- `s3_tables_config` (Attributes) AWS S3 Tables connection settings. Engine: `s3_tables`. (see [below for nested schema](#nestedatt--s3_tables_config))
 - `snapshot_retention_days` (Number) Snapshot retention in days. Only valid when `engine = "altertable"`.
 - `snowflake_config` (Attributes) Snowflake connection settings. Engine: `snowflake`. (see [below for nested schema](#nestedatt--snowflake_config))
 - `tags` (List of String) Optional list of tags.
@@ -102,12 +102,20 @@ Optional:
 Required:
 
 - `bucket_id` (String) Storage bucket ID.
-- `file_format` (String) File format. One of `parquet`, `csv`, `json`.
-- `tables` (String) Table definitions as a JSON object mapping table names to strings.
+- `tables` (Attributes Map) Tables by name (a valid SQL identifier), each read from the files matching its `path`. (see [below for nested schema](#nestedatt--bucket_tables_config--tables))
 
 Optional:
 
 - `assume_immutable` (Boolean) Treat files as immutable.
+
+<a id="nestedatt--bucket_tables_config--tables"></a>
+### Nested Schema for `bucket_tables_config.tables`
+
+Required:
+
+- `file_format` (String) File format. One of `parquet`, `csv`, `json`.
+- `path` (String) Path of the table's files in the bucket, e.g. `events/**/*.parquet`. `*` and `?` match within a folder, `**` any depth; `{name}` and `{name:%Y/%m/%d}` placeholders become text and timestamp columns.
+
 
 
 <a id="nestedatt--duckdb_config"></a>
@@ -125,6 +133,7 @@ Required:
 Required:
 
 - `default_region` (String) AWS region.
+- `default_schema` (String) Default Glue database (schema).
 - `role_arn` (String) IAM role ARN.
 - `warehouse` (String) Warehouse name.
 

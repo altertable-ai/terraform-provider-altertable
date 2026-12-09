@@ -24,7 +24,7 @@ resource "altertable_catalog" "analytics" {
 # An AWS S3 Tables connection catalog.
 resource "altertable_catalog" "lake" {
   environment_id = altertable_environment.example.id
-  engine         = "s3tables"
+  engine         = "s3_tables"
   name           = "Lake"
 
   s3_tables_config = {

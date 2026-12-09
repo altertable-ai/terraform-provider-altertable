@@ -134,6 +134,28 @@ func TestToCreateConnectionRequestMapsPostgresConfig(t *testing.T) {
 	}
 }
 
+func TestToCreateConnectionRequestSendsBucketTablesInAPIShape(t *testing.T) {
+	m := &catalogResourceModel{
+		Name:   types.StringValue("Lake"),
+		Engine: types.StringValue("bucket_tables"),
+		BucketTablesConfig: &bucketTablesConfigModel{
+			BucketID:        types.StringValue("bkt_1"),
+			AssumeImmutable: types.BoolValue(true),
+			Tables: map[string]bucketTableModel{
+				"events": {Path: types.StringValue("events/**/*.parquet"), FileFormat: types.StringValue("parquet")},
+			},
+		},
+	}
+	body, err := json.Marshal(m.toCreateConnectionRequest().BucketTablesConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"bucket_id":"bkt_1","assume_immutable":true,"tables":{"events":{"path":"events/**/*.parquet","file_format":"parquet"}}}`
+	if string(body) != want {
+		t.Errorf("bucket_tables_config = %s, want %s", body, want)
+	}
+}
+
 // Routing is by block, not engine: postgres_config always maps to PostgresConfig (used by
 // postgres/redshift/supabase) and mysql_config to MysqlConfig (used by mysql/mariadb).
 func TestApplyConfigsRoutesEachBlock(t *testing.T) {
