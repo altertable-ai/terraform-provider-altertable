@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/altertable-ai/terraform-provider-altertable/internal/client"
@@ -154,24 +155,91 @@ resource "altertable_catalog" "test" {
 	})
 }
 
-func TestAccCatalogResource_postgresConnection(t *testing.T) {
-	// A connection catalog (engine != "altertable"). Credentials are intentionally fake: the
-	// backend persists the config without testing connectivity, so create succeeds. Connection
-	// config is write-only (never returned by the API), so there is no import step here.
-	config := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + `
-resource "altertable_catalog" "test" {
-  environment_id = altertable_environment.test.id
-  engine         = "postgres"
-  name           = "Terraform Acceptance Test Postgres"
-
-  postgres_config = {
-    host     = "db.invalid.example"
+// Every connection engine must create, read back and plan clean. Hosts must be public and resolvable
+// (the backend refuses private or unresolvable ones); credentials are fake, as the backend does not
+// test connectivity on create.
+func TestAccCatalogResource_connections(t *testing.T) {
+	postgresConfig := `postgres_config = {
+    host     = "example.com"
     port     = 5432
     database = "acc_test"
     username = "acc_test"
     password = "not-a-real-password"
-  }
-}`
+  }`
+	mysqlConfig := `mysql_config = {
+    host     = "example.com"
+    port     = 3306
+    database = "acc_test"
+    username = "acc_test"
+    password = "not-a-real-password"
+  }`
+	connectionConfigByEngine := map[string]string{
+		"postgres": postgresConfig,
+		"redshift": postgresConfig,
+		"supabase": postgresConfig,
+		"mysql":    mysqlConfig,
+		"mariadb":  mysqlConfig,
+		"snowflake": `snowflake_config = {
+    account_url = "https://example.snowflakecomputing.com"
+    warehouse   = "ACC_TEST"
+    username    = "acc_test"
+    password    = "not-a-real-password"
+  }`,
+		"bucket_tables": `bucket_tables_config = {
+    bucket_id   = altertable_bucket.test.id
+    file_format = "parquet"
+    tables      = jsonencode({ events = "events/**/*.parquet" })
+  }`,
+		"iceberg_tables": `iceberg_tables_config = {
+    bucket_id = altertable_bucket.test.id
+    tables    = jsonencode({ events = "warehouse/events" })
+  }`,
+		"duckdb": `duckdb_config = {
+    bucket_id = altertable_bucket.test.id
+    path      = "acc_test.duckdb"
+  }`,
+		"r2_catalog": `r2_catalog_config = {
+    warehouse = "acc_test"
+    endpoint  = "https://example.com"
+    token     = "not-a-real-token"
+  }`,
+		"s3_tables": `s3_tables_config = {
+    warehouse             = "arn:aws:s3tables:us-east-1:123456789012:bucket/acc-test"
+    default_region        = "us-east-1"
+    aws_access_key_id     = "EXAMPLE"
+    aws_secret_access_key = "EXAMPLEKEY"
+  }`,
+		"glue": `glue_config = {
+    warehouse      = "123456789012"
+    default_region = "us-east-1"
+    role_arn       = "arn:aws:iam::123456789012:role/acc-test"
+    default_schema = "acc_test"
+  }`,
+	}
+
+	for _, engine := range connectionEngines {
+		t.Run(engine, func(t *testing.T) {
+			if engine == "big_query" {
+				t.Skip("big_query needs service-account credentials, which the REST API does not accept yet (see engineBlocks)")
+			}
+			connectionConfig, ok := connectionConfigByEngine[engine]
+			if !ok {
+				t.Fatalf("no acceptance config for engine %q", engine)
+			}
+			testAccConnectionCatalog(t, engine, connectionConfig)
+		})
+	}
+}
+
+func testAccConnectionCatalog(t *testing.T, engine, connectionConfig string) {
+	config := testAccEnvironmentConfig("test", "Terraform Acceptance Test") + testAccBucketConfig(connectionConfig) + fmt.Sprintf(`
+resource "altertable_catalog" "test" {
+  environment_id = altertable_environment.test.id
+  engine         = %q
+  name           = "Terraform Acceptance Test %s"
+
+  %s
+}`, engine, engine, connectionConfig)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -181,9 +249,7 @@ resource "altertable_catalog" "test" {
 				Config: config,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("altertable_catalog.test", "id"),
-					resource.TestCheckResourceAttr("altertable_catalog.test", "engine", "postgres"),
-					resource.TestCheckResourceAttr("altertable_catalog.test", "name", "Terraform Acceptance Test Postgres"),
-					resource.TestCheckResourceAttr("altertable_catalog.test", "postgres_config.host", "db.invalid.example"),
+					resource.TestCheckResourceAttr("altertable_catalog.test", "engine", engine),
 					resource.TestCheckResourceAttrPair("altertable_catalog.test", "environment_id", "altertable_environment.test", "id"),
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
@@ -191,8 +257,30 @@ resource "altertable_catalog" "test" {
 					statecheck.ExpectIdentityValueMatchesState("altertable_catalog.test", tfjsonpath.New("id")),
 				},
 			},
+			{
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
 		},
 	})
+}
+
+// testAccBucketConfig renders the bucket a bucket-backed connection config refers to, if any.
+func testAccBucketConfig(connectionConfig string) string {
+	if !strings.Contains(connectionConfig, "altertable_bucket.test.id") {
+		return ""
+	}
+	return `
+resource "altertable_bucket" "test" {
+  environment_id    = altertable_environment.test.id
+  name              = "terraform-acceptance-test-connection-bucket"
+  access_key_id     = "EXAMPLE"
+  secret_access_key = "EXAMPLEKEY"
+  region            = "us-east-1"
+}
+`
 }
 
 func TestAccBucketResource_basic(t *testing.T) {

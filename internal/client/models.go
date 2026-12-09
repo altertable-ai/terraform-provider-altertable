@@ -170,6 +170,7 @@ type ConnectionGlueConfig struct {
 	Warehouse     string `json:"warehouse,omitempty"`
 	DefaultRegion string `json:"default_region,omitempty"`
 	RoleARN       string `json:"role_arn,omitempty"`
+	DefaultSchema string `json:"default_schema,omitempty"`
 }
 
 type CreateConnectionRequest struct {

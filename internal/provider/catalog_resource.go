@@ -115,7 +115,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers:       forceNewStr,
 			},
 			"engine": schema.StringAttribute{
-				MarkdownDescription: "Catalog engine. `altertable` for a native database; otherwise an external connection engine (one of `postgres`, `redshift`, `supabase`, `mysql`, `mariadb`, `snowflake`, `bigquery`, `buckettables`, `icebergtables`, `r2catalog`, `s3tables`, `glue`, `duckdb`). Changing this forces a new catalog.",
+				MarkdownDescription: "Catalog engine. `altertable` for a native database; otherwise an external connection engine (one of `postgres`, `redshift`, `supabase`, `mysql`, `mariadb`, `snowflake`, `big_query`, `bucket_tables`, `iceberg_tables`, `r2_catalog`, `s3_tables`, `glue`, `duckdb`). Changing this forces a new catalog.",
 				Required:            true,
 				PlanModifiers:       forceNewStr,
 				Validators:          []validator.String{stringvalidator.OneOf(allEngines()...)},
@@ -203,7 +203,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"bigquery_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "BigQuery connection settings. Engine: `bigquery`.",
+				MarkdownDescription: "BigQuery connection settings. Engine: `big_query`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"dataset":             schema.StringAttribute{MarkdownDescription: "BigQuery dataset.", Optional: true},
@@ -211,7 +211,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"bucket_tables_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "Bucket tables connection settings. Engine: `buckettables`.",
+				MarkdownDescription: "Bucket tables connection settings. Engine: `bucket_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"bucket_id":        schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
@@ -221,7 +221,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"iceberg_tables_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "Iceberg tables connection settings. Engine: `icebergtables`.",
+				MarkdownDescription: "Iceberg tables connection settings. Engine: `iceberg_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"bucket_id": schema.StringAttribute{MarkdownDescription: "Storage bucket ID.", Required: true},
@@ -237,7 +237,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"r2_catalog_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "Cloudflare R2 catalog connection settings. Engine: `r2catalog`.",
+				MarkdownDescription: "Cloudflare R2 catalog connection settings. Engine: `r2_catalog`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"warehouse": schema.StringAttribute{MarkdownDescription: "Warehouse name.", Required: true},
@@ -246,7 +246,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"s3_tables_config": schema.SingleNestedAttribute{
-				MarkdownDescription: "AWS S3 Tables connection settings. Engine: `s3tables`.",
+				MarkdownDescription: "AWS S3 Tables connection settings. Engine: `s3_tables`.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"warehouse":             schema.StringAttribute{MarkdownDescription: "Warehouse name.", Required: true},
@@ -262,6 +262,7 @@ func (r *CatalogResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"warehouse":      schema.StringAttribute{MarkdownDescription: "Warehouse name.", Required: true},
 					"default_region": schema.StringAttribute{MarkdownDescription: "AWS region.", Required: true},
 					"role_arn":       schema.StringAttribute{MarkdownDescription: "IAM role ARN.", Required: true},
+					"default_schema": schema.StringAttribute{MarkdownDescription: "Default Glue database (schema).", Required: true},
 				},
 			},
 		},

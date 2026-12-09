@@ -23,6 +23,24 @@ func TestEngineBlocksCoverAllConnectionEngines(t *testing.T) {
 	}
 }
 
+// The engine is sent to and read back from the API verbatim, so every engine the schema accepts must
+// be spelled exactly as the API's connection `engine` enum (REST v1 OpenAPI, Connection.engine).
+// Otherwise create is rejected, and a read stores a value the config can never match, forcing a
+// replacement on every plan.
+func TestConnectionEnginesMatchAPIEngineEnum(t *testing.T) {
+	apiConnectionEngines := map[string]bool{
+		"postgres": true, "big_query": true, "redshift": true, "snowflake": true,
+		"mariadb": true, "mysql": true, "supabase": true, "bucket_tables": true,
+		"iceberg_tables": true, "r2_catalog": true, "s3_tables": true, "glue": true,
+		"duckdb": true, "mongo": true, "hugging_face": true, "polaris": true,
+	}
+	for _, engine := range connectionEngines {
+		if !apiConnectionEngines[engine] {
+			t.Errorf("engine %q is not an API connection engine", engine)
+		}
+	}
+}
+
 // Every block an engine points at must be a real *_config block on the model, and every block on
 // the model must be reachable by some engine (no orphan blocks).
 func TestEngineBlocksReferenceRealBlocks(t *testing.T) {
@@ -98,16 +116,16 @@ func TestValidateCatalogConfig(t *testing.T) {
 		{
 			// FIXME: mirrors engineBlocks — bigquery_config is required even though nothing inside
 			// it is yet (credentials JSON is not settable over REST). An empty block satisfies it.
-			name: "bigquery requires a block",
+			name: "big_query requires a block",
 			model: &catalogResourceModel{
-				Engine: types.StringValue("bigquery"),
+				Engine: types.StringValue("big_query"),
 			},
-			wantErr: "engine \"bigquery\" requires a bigquery_config block",
+			wantErr: "engine \"big_query\" requires a bigquery_config block",
 		},
 		{
-			name: "bigquery ok with empty block",
+			name: "big_query ok with empty block",
 			model: &catalogResourceModel{
-				Engine:         types.StringValue("bigquery"),
+				Engine:         types.StringValue("big_query"),
 				BigQueryConfig: &bigQueryConfigModel{},
 			},
 		},
