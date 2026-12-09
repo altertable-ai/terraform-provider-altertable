@@ -3,11 +3,13 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/altertable-ai/terraform-provider-altertable/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -18,6 +20,8 @@ var (
 	_ resource.Resource                     = (*RoleSetResource)(nil)
 	_ resource.ResourceWithConfigure        = (*RoleSetResource)(nil)
 	_ resource.ResourceWithConfigValidators = (*RoleSetResource)(nil)
+	_ resource.ResourceWithIdentity         = (*RoleSetResource)(nil)
+	_ resource.ResourceWithImportState      = (*RoleSetResource)(nil)
 )
 
 func NewRoleSetResource() resource.Resource {
@@ -45,6 +49,64 @@ func (m roleSetResourceModel) principalRef() client.PrincipalRef {
 		UserID:           m.UserID.ValueString(),
 		ServiceAccountID: m.ServiceAccountID.ValueString(),
 	}
+}
+
+// A role set has no identifier of its own: it is keyed by its principal, and the principal's
+// kind selects the API route. The identity therefore carries the same pair as the config —
+// exactly one of user_id or service_account_id — and the other stays null.
+type roleSetIdentityModel struct {
+	UserID           types.String `tfsdk:"user_id"`
+	ServiceAccountID types.String `tfsdk:"service_account_id"`
+}
+
+func roleSetIdentity(m *roleSetResourceModel) roleSetIdentityModel {
+	return roleSetIdentityModel{UserID: m.UserID, ServiceAccountID: m.ServiceAccountID}
+}
+
+func (r *RoleSetResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = identityschema.Schema{
+		Attributes: map[string]identityschema.Attribute{
+			"user_id":            identityschema.StringAttribute{OptionalForImport: true},
+			"service_account_id": identityschema.StringAttribute{OptionalForImport: true},
+		},
+	}
+}
+
+const (
+	roleSetImportUserPrefix           = "user"
+	roleSetImportServiceAccountPrefix = "service_account"
+)
+
+// parseRoleSetImportID splits the "user:<id>" / "service_account:<id>" import string. The
+// prefix is required because a bare principal id does not say which API route to read from.
+func parseRoleSetImportID(importID string) (client.PrincipalRef, bool) {
+	kind, id, found := strings.Cut(importID, ":")
+	if !found || id == "" {
+		return client.PrincipalRef{}, false
+	}
+	switch kind {
+	case roleSetImportUserPrefix:
+		return client.PrincipalRef{UserID: id}, true
+	case roleSetImportServiceAccountPrefix:
+		return client.PrincipalRef{ServiceAccountID: id}, true
+	default:
+		return client.PrincipalRef{}, false
+	}
+}
+
+// principalRefFromIdentity requires exactly one of user_id or service_account_id.
+func principalRefFromIdentity(ident roleSetIdentityModel) (client.PrincipalRef, error) {
+	ref := client.PrincipalRef{
+		UserID:           ident.UserID.ValueString(),
+		ServiceAccountID: ident.ServiceAccountID.ValueString(),
+	}
+	switch {
+	case ref.UserID != "" && ref.ServiceAccountID != "":
+		return client.PrincipalRef{}, fmt.Errorf("set only one of user_id or service_account_id, not both")
+	case ref.UserID == "" && ref.ServiceAccountID == "":
+		return client.PrincipalRef{}, fmt.Errorf("set one of user_id or service_account_id")
+	}
+	return ref, nil
 }
 
 func toClientGrants(in []roleGrantModel) []client.RoleGrant {
@@ -150,6 +212,7 @@ func (r *RoleSetResource) Create(ctx context.Context, req resource.CreateRequest
 	plan.ID = types.StringValue(set.PrincipalID)
 	plan.Roles = fromClientGrants(set.Grants)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, roleSetIdentity(&plan))...)
 }
 
 func (r *RoleSetResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -169,6 +232,7 @@ func (r *RoleSetResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 	state.Roles = fromClientGrants(set.Grants)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, roleSetIdentity(&state))...)
 }
 
 func (r *RoleSetResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -185,6 +249,7 @@ func (r *RoleSetResource) Update(ctx context.Context, req resource.UpdateRequest
 	plan.ID = types.StringValue(set.PrincipalID)
 	plan.Roles = fromClientGrants(set.Grants)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, roleSetIdentity(&plan))...)
 }
 
 // Delete resets the principal's role assignments to the baseline organization:member. A
@@ -199,4 +264,38 @@ func (r *RoleSetResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if err := r.client.DeleteRoleSet(ctx, state.principalRef()); err != nil && !isNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting role set", err.Error())
 	}
+}
+
+func (r *RoleSetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	var ref client.PrincipalRef
+	if req.ID != "" {
+		parsed, ok := parseRoleSetImportID(req.ID)
+		if !ok {
+			resp.Diagnostics.AddError("Invalid import ID", "expected \"user:<user_id>\" or \"service_account:<service_account_id>\"")
+			return
+		}
+		ref = parsed
+	} else {
+		var ident roleSetIdentityModel
+		resp.Diagnostics.Append(req.Identity.Get(ctx, &ident)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		parsed, err := principalRefFromIdentity(ident)
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid role set import identity", err.Error())
+			return
+		}
+		ref = parsed
+	}
+	// Only the principal is set here; the post-import Read fills in the roles.
+	state := roleSetResourceModel{
+		ID:               types.StringValue(ref.UserID + ref.ServiceAccountID),
+		UserID:           optString(ref.UserID),
+		ServiceAccountID: optString(ref.ServiceAccountID),
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), state.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), state.UserID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("service_account_id"), state.ServiceAccountID)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, roleSetIdentity(&state))...)
 }
