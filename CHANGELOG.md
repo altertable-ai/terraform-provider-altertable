@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/altertable-ai/terraform-provider-altertable/compare/v0.4.0...v0.5.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **catalog:** bucket_tables_config drops file_format, and tables is now a map of objects instead of a JSON string. Rewrite
+
+### Features
+
+* **role_set:** support importing role sets ([2a73245](https://github.com/altertable-ai/terraform-provider-altertable/commit/2a732452450ae7760c5a951823fa0f4f77fbfbbd))
+* **role_set:** support importing role sets ([509b14e](https://github.com/altertable-ai/terraform-provider-altertable/commit/509b14e19248dc152bd2d58abb0a0d7d60a4b8f1))
+
+
+### Bug Fixes
+
+* **catalog:** send bucket_tables tables in the API's per-table path and file_format shape ([ef98894](https://github.com/altertable-ai/terraform-provider-altertable/commit/ef98894f18b4b911c3a4b3c8322e336bd9398a4b))
+* **catalog:** use the API's connection engine names and require Glue default_schema ([ccfaea4](https://github.com/altertable-ai/terraform-provider-altertable/commit/ccfaea4d66e3005761651eb42b8dd4557b93e850))
+
 ## [0.4.0](https://github.com/altertable-ai/terraform-provider-altertable/compare/v0.3.1...v0.4.0) (2026-12-07)
 
 
