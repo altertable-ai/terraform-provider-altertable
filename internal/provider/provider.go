@@ -150,6 +150,8 @@ func (p *AltertableProvider) Resources(_ context.Context) []func() resource.Reso
 		NewCredentialResource,
 		NewUserResource,
 		NewTaskResource,
+		NewAccessPolicyResource,
+		NewAccessPolicyBindingResource,
 	}
 }
 
