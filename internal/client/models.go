@@ -494,3 +494,109 @@ type TaskSecret struct {
 type replaceTaskSecretsRequest struct {
 	Secrets []TaskSecret `json:"secrets"`
 }
+
+// A policy covers every catalog of its environment (scope_id is the environment id) or one
+// catalog (scope_id is the catalog id).
+const (
+	AccessPolicyScopeEnvironment = "environment"
+	AccessPolicyScopeCatalog     = "catalog"
+)
+
+type AccessPolicy struct {
+	ID            string                 `json:"id"`
+	Slug          string                 `json:"slug"`
+	Name          string                 `json:"name"`
+	Description   string                 `json:"description"`
+	Enabled       bool                   `json:"enabled"`
+	ScopeType     string                 `json:"scope_type"`
+	ScopeID       string                 `json:"scope_id"`
+	Definition    AccessPolicyDefinition `json:"definition"`
+	EnvironmentID string                 `json:"environment_id"`
+	CreatedAt     string                 `json:"created_at"`
+	UpdatedAt     string                 `json:"updated_at"`
+}
+
+type AccessPolicyDefinition struct {
+	RowFilters []AccessPolicyRowFilter `json:"row_filters"`
+	Masks      []AccessPolicyMask      `json:"masks"`
+}
+
+type AccessPolicyRowFilter struct {
+	Target AccessPolicyTarget     `json:"target"`
+	Filter AccessPolicyExpression `json:"filter"`
+}
+
+type AccessPolicyMask struct {
+	Target      AccessPolicyTarget      `json:"target"`
+	Replacement AccessPolicyReplacement `json:"replacement"`
+}
+
+type AccessPolicyTarget struct {
+	TablePatterns []string `json:"table_patterns,omitempty"`
+	Tags          []string `json:"tags,omitempty"`
+	Columns       []string `json:"columns,omitempty"`
+}
+
+type AccessPolicyReplacement struct {
+	ByType  []AccessPolicyTypeReplacement `json:"by_type,omitempty"`
+	Default *AccessPolicyExpression       `json:"default,omitempty"`
+}
+
+type AccessPolicyTypeReplacement struct {
+	Type       string                 `json:"type"`
+	Expression AccessPolicyExpression `json:"expression"`
+}
+
+type AccessPolicyExpression struct {
+	SQL string `json:"sql"`
+}
+
+type AccessPolicyResponse struct {
+	AccessPolicy AccessPolicy `json:"access_policy"`
+}
+
+type CreateAccessPolicyRequest struct {
+	Name        string                 `json:"name"`
+	Description string                 `json:"description,omitempty"`
+	Enabled     bool                   `json:"enabled"`
+	ScopeType   string                 `json:"scope_type"`
+	ScopeID     string                 `json:"scope_id"`
+	Definition  AccessPolicyDefinition `json:"definition"`
+}
+
+// UpdateAccessPolicyRequest sends every field: an empty description clears it.
+type UpdateAccessPolicyRequest struct {
+	Name        string                 `json:"name"`
+	Description string                 `json:"description"`
+	Enabled     bool                   `json:"enabled"`
+	ScopeType   string                 `json:"scope_type"`
+	ScopeID     string                 `json:"scope_id"`
+	Definition  AccessPolicyDefinition `json:"definition"`
+}
+
+// AccessPolicySubject names one principal by exactly one reference. A bot is named by its slug in
+// the policy's environment, such as "cousteau".
+type AccessPolicySubject struct {
+	UserID           string `json:"user_id,omitempty"`
+	ServiceAccountID string `json:"service_account_id,omitempty"`
+	BotSlug          string `json:"bot_slug,omitempty"`
+}
+
+type AccessPolicyBinding struct {
+	AccessPolicyID    string                `json:"access_policy_id"`
+	AppliesToEveryone bool                  `json:"applies_to_everyone"`
+	Except            []AccessPolicySubject `json:"except"`
+	Subjects          []AccessPolicySubject `json:"subjects"`
+}
+
+type AccessPolicyBindingResponse struct {
+	AccessPolicyBinding AccessPolicyBinding `json:"access_policy_binding"`
+}
+
+// ReplaceAccessPolicyBindingRequest sends except only for a binding that applies to everyone, and
+// subjects only for one that does not: the API refuses the other list.
+type ReplaceAccessPolicyBindingRequest struct {
+	AppliesToEveryone bool                  `json:"applies_to_everyone"`
+	Except            []AccessPolicySubject `json:"except,omitempty"`
+	Subjects          []AccessPolicySubject `json:"subjects,omitempty"`
+}
