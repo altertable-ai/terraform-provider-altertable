@@ -62,9 +62,23 @@ func (r *AccessPolicyResource) Schema(_ context.Context, _ resource.SchemaReques
 		listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
 		listvalidator.ExactlyOneOf(path.MatchRelative().AtParent().AtName("columns")),
 	}
+	tablePatternsTarget := func(description string) schema.SingleNestedAttribute {
+		return schema.SingleNestedAttribute{
+			MarkdownDescription: description,
+			Required:            true,
+			Attributes: map[string]schema.Attribute{
+				"table_patterns": schema.ListAttribute{
+					MarkdownDescription: description + " " + tablePatternsHelp,
+					ElementType:         types.StringType,
+					Required:            true,
+					Validators:          nonEmptyStrings,
+				},
+			},
+		}
+	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An access policy: what principals read of an environment's catalogs. " +
-			"Row filters hide rows and masks replace column values. A policy only restricts, and makes the principals it applies to read-only on what it covers. " +
+			"Row filters hide rows, masks replace column values, and visibility allow-lists hide every table of the scope they do not list. A policy only restricts, and makes the principals it applies to read-only on what it covers. " +
 			"It applies to nobody until an `altertable_access_policy_binding` says who it applies to. " +
 			"The policy is saved only once its statements compile on a worker, and its expressions are DuckDB SQL. " +
 			"Needs the access policies feature on the organization.",
@@ -115,18 +129,7 @@ func (r *AccessPolicyResource) Schema(_ context.Context, _ resource.SchemaReques
 				MarkdownDescription: "Keeps only the rows of the target tables the filter holds for. Filters on the same table combine with AND.",
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
-						"target": schema.SingleNestedAttribute{
-							MarkdownDescription: "The tables filtered.",
-							Required:            true,
-							Attributes: map[string]schema.Attribute{
-								"table_patterns": schema.ListAttribute{
-									MarkdownDescription: "The tables filtered. " + tablePatternsHelp,
-									ElementType:         types.StringType,
-									Required:            true,
-									Validators:          nonEmptyStrings,
-								},
-							},
-						},
+						"target": tablePatternsTarget("The tables filtered."),
 						"filter": accessPolicyExpressionAttribute("A boolean DuckDB expression over the table's columns, such as `site_id = 12`.", true),
 					},
 				},
@@ -175,6 +178,21 @@ func (r *AccessPolicyResource) Schema(_ context.Context, _ resource.SchemaReques
 								},
 								"default": accessPolicyExpressionAttribute("Replacement of values of any other type, such as `NULL`.", false),
 							},
+						},
+					},
+				},
+			},
+			"visibility_allowlist": schema.ListNestedBlock{
+				MarkdownDescription: "Lists tables the principals see. Once a policy has one, the principals see only the union of what its allow-lists list: " +
+					"every other table of the policy's scope is hidden.",
+				NestedObject: schema.NestedBlockObject{
+					Attributes: map[string]schema.Attribute{
+						"target": tablePatternsTarget("The tables visible."),
+						"authorize_views": schema.BoolAttribute{
+							MarkdownDescription: "Whether the views listed read, on behalf of the principals, tables they do not see. Defaults to `false`.",
+							Optional:            true,
+							Computed:            true,
+							Default:             booldefault.StaticBool(false),
 						},
 					},
 				},

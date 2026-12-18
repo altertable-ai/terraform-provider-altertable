@@ -62,6 +62,15 @@ const testAccEmailMask = `
         JSON    = { sql = "'\"***\"'" }
       }
     }
+  }
+
+  visibility_allowlist {
+    target = { table_patterns = ["main.*"] }
+  }
+
+  visibility_allowlist {
+    target          = { table_patterns = ["reporting.*"] }
+    authorize_views = true
   }`
 
 func envScopedImportID(resourceName, idAttribute string) resource.ImportStateIdFunc {
@@ -91,6 +100,7 @@ func TestAccAccessPolicyResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet("altertable_access_policy.test", "slug"),
 					resource.TestCheckResourceAttr("altertable_access_policy.test", "enabled", "true"),
 					resource.TestCheckNoResourceAttr("altertable_access_policy.test", "catalog_id"),
+					resource.TestCheckResourceAttr("altertable_access_policy.test", "visibility_allowlist.#", "0"),
 					resource.TestCheckResourceAttr("altertable_access_policy.test", "mask.0.target.tags.0", "pii"),
 					resource.TestCheckResourceAttr("altertable_access_policy.test", "mask.0.replacement.default.sql", "NULL"),
 					resource.TestCheckResourceAttrPair("altertable_access_policy_binding.test", "id", "altertable_access_policy.test", "id"),
@@ -112,6 +122,10 @@ func TestAccAccessPolicyResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("altertable_access_policy.test", "description", "Masks emails"),
 					resource.TestCheckResourceAttr("altertable_access_policy.test", "mask.0.target.columns.0", "email"),
 					resource.TestCheckResourceAttr("altertable_access_policy.test", "mask.0.replacement.by_type.%", "2"),
+					resource.TestCheckResourceAttr("altertable_access_policy.test", "visibility_allowlist.#", "2"),
+					resource.TestCheckResourceAttr("altertable_access_policy.test", "visibility_allowlist.0.target.table_patterns.0", "main.*"),
+					resource.TestCheckResourceAttr("altertable_access_policy.test", "visibility_allowlist.0.authorize_views", "false"),
+					resource.TestCheckResourceAttr("altertable_access_policy.test", "visibility_allowlist.1.authorize_views", "true"),
 					resource.TestCheckResourceAttr("altertable_access_policy_binding.test", "applies_to_everyone", "false"),
 					resource.TestCheckNoResourceAttr("altertable_access_policy_binding.test", "except"),
 					resource.TestCheckResourceAttr("altertable_access_policy_binding.test", "subjects.#", "1"),

@@ -517,8 +517,9 @@ type AccessPolicy struct {
 }
 
 type AccessPolicyDefinition struct {
-	RowFilters []AccessPolicyRowFilter `json:"row_filters"`
-	Masks      []AccessPolicyMask      `json:"masks"`
+	RowFilters           []AccessPolicyRowFilter  `json:"row_filters"`
+	Masks                []AccessPolicyMask       `json:"masks"`
+	VisibilityAllowlists []AccessPolicyVisibility `json:"visibility_allowlists"`
 }
 
 type AccessPolicyRowFilter struct {
@@ -529,6 +530,11 @@ type AccessPolicyRowFilter struct {
 type AccessPolicyMask struct {
 	Target      AccessPolicyTarget      `json:"target"`
 	Replacement AccessPolicyReplacement `json:"replacement"`
+}
+
+type AccessPolicyVisibility struct {
+	Target         AccessPolicyTarget `json:"target"`
+	AuthorizeViews bool               `json:"authorize_views"`
 }
 
 type AccessPolicyTarget struct {

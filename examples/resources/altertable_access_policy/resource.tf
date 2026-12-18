@@ -53,3 +53,19 @@ resource "altertable_access_policy" "salary_band" {
     }
   }
 }
+
+# Analysts see the marts and reporting schemas only; the reporting views read
+# the tables behind them on their behalf.
+resource "altertable_access_policy" "analysts" {
+  environment_id = altertable_environment.example.id
+  name           = "Analysts"
+
+  visibility_allowlist {
+    target = { table_patterns = ["dbt.marts.*"] }
+  }
+
+  visibility_allowlist {
+    target          = { table_patterns = ["dbt.reporting.*"] }
+    authorize_views = true
+  }
+}
