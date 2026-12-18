@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0](https://github.com/altertable-ai/terraform-provider-altertable/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### Features
+
+* **access_policy:** add access policy and access policy binding resources ([fff97bf](https://github.com/altertable-ai/terraform-provider-altertable/commit/fff97bff9c9342b8f5113d1e278685e87e4e2b69))
+* **access_policy:** add access policy and access policy binding resources ([e161e8e](https://github.com/altertable-ai/terraform-provider-altertable/commit/e161e8ed7072d1b1d4093bd63c733b20e7d50151))
+* **access_policy:** add visibility_allowlist blocks ([4d286ce](https://github.com/altertable-ai/terraform-provider-altertable/commit/4d286cec032380eef41ddd65e7d4b3da7f64e30a))
+* **access_policy:** add visibility_allowlist blocks ([e7abb75](https://github.com/altertable-ai/terraform-provider-altertable/commit/e7abb758ba39a4118597d0ace6e5195572ea488b))
+
 ## [0.5.0](https://github.com/altertable-ai/terraform-provider-altertable/compare/v0.4.0...v0.5.0) (2026-12-09)
 
 
