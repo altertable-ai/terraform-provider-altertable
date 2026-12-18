@@ -33,8 +33,8 @@ func TestAccessPolicyDefinitionSortsReplacementsByType(t *testing.T) {
 	if !reflect.DeepEqual(columnTypes, []string{"DATE", "DECIMAL", "VARCHAR"}) {
 		t.Errorf("by_type order = %v", columnTypes)
 	}
-	if model.definition().RowFilters == nil {
-		t.Error("row_filters must be sent as [] when the policy has none")
+	if model.definition().RowFilters == nil || model.definition().VisibilityAllowlists == nil {
+		t.Error("row_filters and visibility_allowlists must be sent as [] when the policy has none")
 	}
 }
 
@@ -69,6 +69,29 @@ func TestApplyAccessPolicyReadsEmptyListsAsNull(t *testing.T) {
 	}
 	if !model.CatalogID.IsNull() || !model.Description.IsNull() {
 		t.Errorf("catalog_id and description must be null: %+v", model)
+	}
+}
+
+func TestAccessPolicyVisibilityAllowlistsRoundTrip(t *testing.T) {
+	model := accessPolicyResourceModel{
+		Visibilities: []accessPolicyVisibilityModel{
+			{Target: accessPolicyTablesTargetModel{TablePatterns: []string{"hr.*"}}, AuthorizeViews: types.BoolValue(false)},
+			{Target: accessPolicyTablesTargetModel{TablePatterns: []string{"reporting.headcount"}}, AuthorizeViews: types.BoolValue(true)},
+		},
+	}
+	definition := model.definition()
+	want := []client.AccessPolicyVisibility{
+		{Target: client.AccessPolicyTarget{TablePatterns: []string{"hr.*"}}},
+		{Target: client.AccessPolicyTarget{TablePatterns: []string{"reporting.headcount"}}, AuthorizeViews: true},
+	}
+	if !reflect.DeepEqual(definition.VisibilityAllowlists, want) {
+		t.Errorf("visibility_allowlists = %+v", definition.VisibilityAllowlists)
+	}
+
+	var readModel accessPolicyResourceModel
+	applyAccessPolicy(&readModel, &client.AccessPolicy{Definition: definition})
+	if !reflect.DeepEqual(readModel.Visibilities, model.Visibilities) {
+		t.Errorf("visibility_allowlist blocks read back as %+v", readModel.Visibilities)
 	}
 }
 

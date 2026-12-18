@@ -8,26 +8,32 @@ import (
 )
 
 type accessPolicyResourceModel struct {
-	ID            types.String                 `tfsdk:"id"`
-	EnvironmentID types.String                 `tfsdk:"environment_id"`
-	CatalogID     types.String                 `tfsdk:"catalog_id"`
-	Name          types.String                 `tfsdk:"name"`
-	Slug          types.String                 `tfsdk:"slug"`
-	Description   types.String                 `tfsdk:"description"`
-	Enabled       types.Bool                   `tfsdk:"enabled"`
-	RowFilters    []accessPolicyRowFilterModel `tfsdk:"row_filter"`
-	Masks         []accessPolicyMaskModel      `tfsdk:"mask"`
-	CreatedAt     types.String                 `tfsdk:"created_at"`
-	UpdatedAt     types.String                 `tfsdk:"updated_at"`
+	ID            types.String                  `tfsdk:"id"`
+	EnvironmentID types.String                  `tfsdk:"environment_id"`
+	CatalogID     types.String                  `tfsdk:"catalog_id"`
+	Name          types.String                  `tfsdk:"name"`
+	Slug          types.String                  `tfsdk:"slug"`
+	Description   types.String                  `tfsdk:"description"`
+	Enabled       types.Bool                    `tfsdk:"enabled"`
+	RowFilters    []accessPolicyRowFilterModel  `tfsdk:"row_filter"`
+	Masks         []accessPolicyMaskModel       `tfsdk:"mask"`
+	Visibilities  []accessPolicyVisibilityModel `tfsdk:"visibility_allowlist"`
+	CreatedAt     types.String                  `tfsdk:"created_at"`
+	UpdatedAt     types.String                  `tfsdk:"updated_at"`
 }
 
 type accessPolicyRowFilterModel struct {
-	Target accessPolicyRowFilterTargetModel `tfsdk:"target"`
-	Filter accessPolicyExpressionModel      `tfsdk:"filter"`
+	Target accessPolicyTablesTargetModel `tfsdk:"target"`
+	Filter accessPolicyExpressionModel   `tfsdk:"filter"`
 }
 
-type accessPolicyRowFilterTargetModel struct {
+type accessPolicyTablesTargetModel struct {
 	TablePatterns []string `tfsdk:"table_patterns"`
+}
+
+type accessPolicyVisibilityModel struct {
+	Target         accessPolicyTablesTargetModel `tfsdk:"target"`
+	AuthorizeViews types.Bool                    `tfsdk:"authorize_views"`
 }
 
 type accessPolicyMaskModel struct {
@@ -54,8 +60,9 @@ type accessPolicyExpressionModel struct {
 
 func (m *accessPolicyResourceModel) definition() client.AccessPolicyDefinition {
 	definition := client.AccessPolicyDefinition{
-		RowFilters: make([]client.AccessPolicyRowFilter, 0, len(m.RowFilters)),
-		Masks:      make([]client.AccessPolicyMask, 0, len(m.Masks)),
+		RowFilters:           make([]client.AccessPolicyRowFilter, 0, len(m.RowFilters)),
+		Masks:                make([]client.AccessPolicyMask, 0, len(m.Masks)),
+		VisibilityAllowlists: make([]client.AccessPolicyVisibility, 0, len(m.Visibilities)),
 	}
 	for _, rowFilter := range m.RowFilters {
 		definition.RowFilters = append(definition.RowFilters, client.AccessPolicyRowFilter{
@@ -71,6 +78,12 @@ func (m *accessPolicyResourceModel) definition() client.AccessPolicyDefinition {
 				TablePatterns: mask.Target.TablePatterns,
 			},
 			Replacement: mask.Replacement.toClient(),
+		})
+	}
+	for _, visibility := range m.Visibilities {
+		definition.VisibilityAllowlists = append(definition.VisibilityAllowlists, client.AccessPolicyVisibility{
+			Target:         client.AccessPolicyTarget{TablePatterns: visibility.Target.TablePatterns},
+			AuthorizeViews: visibility.AuthorizeViews.ValueBool(),
 		})
 	}
 	return definition
@@ -115,6 +128,7 @@ func applyAccessPolicy(m *accessPolicyResourceModel, policy *client.AccessPolicy
 	m.Enabled = types.BoolValue(policy.Enabled)
 	m.RowFilters = rowFilterModels(policy.Definition.RowFilters)
 	m.Masks = maskModels(policy.Definition.Masks)
+	m.Visibilities = visibilityModels(policy.Definition.VisibilityAllowlists)
 	m.CreatedAt = types.StringValue(policy.CreatedAt)
 	m.UpdatedAt = types.StringValue(policy.UpdatedAt)
 }
@@ -124,7 +138,7 @@ func rowFilterModels(rowFilters []client.AccessPolicyRowFilter) []accessPolicyRo
 	models := make([]accessPolicyRowFilterModel, 0, len(rowFilters))
 	for _, rowFilter := range rowFilters {
 		models = append(models, accessPolicyRowFilterModel{
-			Target: accessPolicyRowFilterTargetModel{TablePatterns: nilIfEmpty(rowFilter.Target.TablePatterns)},
+			Target: accessPolicyTablesTargetModel{TablePatterns: nilIfEmpty(rowFilter.Target.TablePatterns)},
 			Filter: expressionModel(rowFilter.Filter),
 		})
 	}
@@ -141,6 +155,17 @@ func maskModels(masks []client.AccessPolicyMask) []accessPolicyMaskModel {
 				TablePatterns: nilIfEmpty(mask.Target.TablePatterns),
 			},
 			Replacement: replacementModel(mask.Replacement),
+		})
+	}
+	return models
+}
+
+func visibilityModels(visibilities []client.AccessPolicyVisibility) []accessPolicyVisibilityModel {
+	models := make([]accessPolicyVisibilityModel, 0, len(visibilities))
+	for _, visibility := range visibilities {
+		models = append(models, accessPolicyVisibilityModel{
+			Target:         accessPolicyTablesTargetModel{TablePatterns: nilIfEmpty(visibility.Target.TablePatterns)},
+			AuthorizeViews: types.BoolValue(visibility.AuthorizeViews),
 		})
 	}
 	return models
